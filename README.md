@@ -25,11 +25,11 @@ Emails / PDF / demandes ──► n8n ──► API FastAPI ──► Agent Emai
 | `backend/app/agents/` | `email_agent.py` (masquer → classer → RAG → brouillon), `document_agent.py` (lecture/OCR → extraction JSON → contrôles → indexation) |
 | `backend/app/llm.py` | Fournisseurs `gemini` (principal, SDK `google-genai`), `claude` et `openai` (comparaison), `mock` (règles, sans clé) + calcul du coût par appel |
 | `backend/app/privacy.py` | Masquage RGPD (emails, téléphones, IBAN) avant envoi au LLM |
-| `backend/app/main.py` | API : `/agents/email`, `/agents/document`, `/kb`, `/tasks`, `/tasks/{id}/review`, `/metrics` |
+| `backend/app/main.py` | API : `/agents/email`, `/agents/document`, `/kb`, `/tasks` (filtres `status`, `kind`, `date_from`, `date_to`), `/tasks/{id}`, `/tasks/{id}/review`, `/tasks/export.csv`, `/metrics` (global, par agent `by_kind`, par jour `daily`) |
 | `backend/tests/` | Tests de bout en bout en mode mock |
 | `evaluation/` | Jeu de test étiqueté (40 emails, 10 documents), `evaluate.py`, `kpi.py` (ROI) |
 | `n8n/workflows/` | Workflows à importer : email IMAP → agent, PDF déposé → agent |
-| `frontend/` | Angular 18 : file de validation (chronomètre la relecture) + indicateurs |
+| `frontend/` | Angular 18 : file de validation (chronomètre la relecture), soumission manuelle d'un email ou d'un document, historique filtrable avec comparaison agent / version finale, indicateurs par période et par agent, export CSV |
 | `powerbi/vues_kpi.sql` | Vues PostgreSQL pour le rapport Power BI |
 
 ## Démarrage rapide (local, sans clé API)
