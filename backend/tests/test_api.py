@@ -57,3 +57,41 @@ def test_metrics():
     assert m["tasks_total"] >= 3
     assert m["error_rate"] == 1.0  # la seule tâche relue a été corrigée
     assert m["time_saved_hours"] > 0
+
+
+def test_history_filters_and_detail():
+    history = client.get("/tasks", params={"status": "all", "kind": "email"}).json()
+    assert history and all(t["kind"] == "email" for t in history)
+    assert {"corrige", "ignore"} <= {t["status"] for t in history}
+
+    reviewed = client.get("/tasks", params={"status": "corrige"}).json()
+    assert reviewed[0]["review_seconds"] == 90 and reviewed[0]["final_output"]
+
+    detail = client.get(f"/tasks/{reviewed[0]['id']}").json()
+    assert detail["id"] == reviewed[0]["id"] and "llm_cost_eur" in detail
+    assert client.get("/tasks/999999").status_code == 404
+
+    future = client.get("/tasks", params={"status": "all", "date_from": "2999-01-01"}).json()
+    assert future == []
+
+
+def test_export_csv():
+    r = client.get("/tasks/export.csv", params={"kind": "document"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    lines = r.text.lstrip("\ufeff").strip().split("\n")
+    assert lines[0].startswith("id;agent;reference")
+    assert len(lines) >= 2 and all(";document;" in line for line in lines[1:])
+
+
+def test_metrics_breakdown():
+    m = client.get("/metrics").json()
+    assert set(m["by_kind"]) == {"email", "document"}
+    assert m["by_kind"]["email"]["tasks_total"] + m["by_kind"]["document"]["tasks_total"] == m["tasks_total"]
+    assert sum(d["tasks"] for d in m["daily"]) == m["tasks_total"]
+
+    only_docs = client.get("/metrics", params={"kind": "document"}).json()
+    assert set(only_docs["by_kind"]) == {"document"}
+    assert only_docs["tasks_total"] == m["by_kind"]["document"]["tasks_total"]
+
+    empty = client.get("/metrics", params={"date_from": "2999-01-01"}).json()
+    assert empty["tasks_total"] == 0 and empty["daily"] == []

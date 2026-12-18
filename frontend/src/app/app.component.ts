@@ -1,20 +1,25 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule, DecimalPipe, PercentPipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ApiService, Metrics, Task } from './api.service';
+import { ApiService, Task } from './api.service';
+import { HistoryComponent } from './history.component';
+import { KpiComponent } from './kpi.component';
+import { SubmitComponent } from './submit.component';
 
 const FIELDS = ['document_type', 'supplier', 'document_number', 'date', 'total_ht', 'tva', 'total_ttc'];
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe, PercentPipe],
+  imports: [CommonModule, FormsModule, SubmitComponent, HistoryComponent, KpiComponent],
   template: `
   <header>
     <h1>Agents IA</h1>
     <nav>
-      <button [class.primary]="tab() === 'queue'" (click)="tab.set('queue')">File de validation ({{ tasks().length }})</button>
-      <button [class.primary]="tab() === 'kpi'" (click)="tab.set('kpi'); loadMetrics()">Indicateurs</button>
+      <button [class.primary]="tab() === 'queue'" (click)="tab.set('queue'); load()">File de validation ({{ tasks().length }})</button>
+      <button [class.primary]="tab() === 'submit'" (click)="tab.set('submit')">Soumettre</button>
+      <button [class.primary]="tab() === 'history'" (click)="tab.set('history')">Historique</button>
+      <button [class.primary]="tab() === 'kpi'" (click)="tab.set('kpi')">Indicateurs</button>
     </nav>
   </header>
 
@@ -56,24 +61,13 @@ const FIELDS = ['document_type', 'supplier', 'document_number', 'date', 'total_h
     </section>
   </main>
 
-  <main *ngIf="tab() === 'kpi' && metrics() as m">
-    <div class="kpis">
-      <div class="kpi"><span>Tâches traitées</span><b>{{ m.tasks_total }}</b></div>
-      <div class="kpi"><span>Taux d'automatisation</span><b>{{ m.automation_rate ?? 0 | percent:'1.0-0' }}</b></div>
-      <div class="kpi"><span>Taux d'erreur</span><b>{{ m.error_rate ?? 0 | percent:'1.0-0' }}</b></div>
-      <div class="kpi"><span>Temps gagné</span><b>{{ m.time_saved_hours | number:'1.1-1' }} h</b></div>
-      <div class="kpi"><span>Coût IA</span><b>{{ m.llm_cost_eur | number:'1.2-2' }} €</b></div>
-      <div class="kpi"><span>Gain net</span><b>{{ m.net_gain_eur | number:'1.0-0' }} €</b></div>
-    </div>
-    <table>
-      <tr><th>Statut</th><th>Nombre</th></tr>
-      <tr *ngFor="let s of m.by_status | keyvalue"><td>{{ s.key }}</td><td>{{ s.value }}</td></tr>
-    </table>
-  </main>
+  <main *ngIf="tab() === 'submit'"><app-submit (created)="load()"></app-submit></main>
+  <main *ngIf="tab() === 'history'"><app-history></app-history></main>
+  <main *ngIf="tab() === 'kpi'"><app-kpi></app-kpi></main>
   `,
   styles: [`
-    header { display:flex; align-items:center; justify-content:space-between; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); }
-    h1 { font-size:18px; margin:0; } nav { display:flex; gap:8px; }
+    header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); }
+    h1 { font-size:18px; margin:0; } nav { display:flex; gap:8px; flex-wrap:wrap; }
     main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
     .card { background:var(--card); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; }
     .row { display:flex; gap:8px; align-items:center; padding:12px 16px; cursor:pointer; }
@@ -84,17 +78,12 @@ const FIELDS = ['document_type', 'supplier', 'document_number', 'date', 'total_h
     .original { white-space:pre-wrap; background:var(--bg); padding:12px; border-radius:6px; margin:0; font-family:inherit; }
     .grid { display:grid; grid-template-columns: 160px 1fr; gap:6px 12px; align-items:center; }
     .actions { display:flex; gap:8px; align-items:center; } .warn { color:var(--warn); margin:0; }
-    .kpis { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:12px; margin-bottom:24px; }
-    .kpi { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; display:flex; flex-direction:column; gap:6px; }
-    .kpi span { color:var(--muted); font-size:13px; } .kpi b { font-size:24px; }
-    table { width:100%; border-collapse:collapse; background:var(--card); } td, th { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); }
   `],
 })
 export class AppComponent implements OnInit {
   private api = inject(ApiService);
-  tab = signal<'queue' | 'kpi'>('queue');
+  tab = signal<'queue' | 'submit' | 'history' | 'kpi'>('queue');
   tasks = signal<Task[]>([]);
-  metrics = signal<Metrics | null>(null);
   fields = FIELDS;
 
   openId: number | null = null;
@@ -105,7 +94,6 @@ export class AppComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() { this.api.pending().subscribe(t => this.tasks.set(t)); }
-  loadMetrics() { this.api.metrics().subscribe(m => this.metrics.set(m)); }
 
   open(t: Task) {
     if (this.openId === t.id) return;
